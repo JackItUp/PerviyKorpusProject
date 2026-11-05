@@ -7,11 +7,24 @@ import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
 import StudyPage from './pages/StudyPage';
 
-const queryClient = new QueryClient();
+import { authApi } from './api';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (count, error: unknown) => {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        // 4xx (нет доступа, не найдено) повторять бессмысленно
+        if (status && status >= 400 && status < 500) return false;
+        return count < 2;
+      },
+    },
+  },
+});
 
 // Компонент для защиты маршрутов
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((state) => state.token);
+  const token = useAuthStore((state) => state.accessToken);
   if (!token) {
     return <Navigate to="/login" replace />;
   }
@@ -19,11 +32,16 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function Layout({ children }: { children: React.ReactNode }) {
-  const { token, logout } = useAuthStore();
+  const { accessToken: token, refreshToken, user, clear } = useAuthStore();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    if (refreshToken) {
+      // Отзываем refresh-токен на сервере; ошибка не мешает выйти локально
+      await authApi.logout(refreshToken).catch(() => undefined);
+    }
+    clear();
+    queryClient.clear();
     navigate('/login');
   };
 
@@ -39,6 +57,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               <Link to="/" className="text-gray-600 hover:text-blue-600">
                 Мои колоды
               </Link>
+              {user && <span className="text-sm text-gray-400">{user.username}</span>}
               <button onClick={handleLogout} className="text-sm text-red-500 hover:underline">
                 Выйти
               </button>
@@ -66,6 +85,7 @@ export default function App() {
             {/* Публичные маршруты */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
             
             {/* Защищенные маршруты */}
             <Route path="/" element={

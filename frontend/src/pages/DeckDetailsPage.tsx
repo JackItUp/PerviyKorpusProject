@@ -3,93 +3,109 @@ import { Link, useParams } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useCardsStore } from '../store/cardsStore';
-import { ArrowLeft, Plus, X, Trash2 } from 'lucide-react';
-import type { CardType } from '../types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Plus, X, Trash2, Check } from 'lucide-react';
+import { cardsApi, decksApi } from '../api';
+import { errorMessage } from '../api/client';
+import type { CardType, CreateCardRequest } from '../types';
 
-// Убрали .min(1) для text, чтобы пустые поля не блокировали отправку при других типах
 const cardSchema = z.object({
-  question: z.string().min(1, 'Вопрос обязателен').max(500, 'Максимум 500 символов'),
-  answer: z.string().optional(),
-  options: z.array(
-    z.object({
-      text: z.string(),
-      isCorrect: z.boolean(),
-    })
-  ).optional(),
+  question: z.string().trim().min(1, 'Вопрос обязателен').max(2000, 'Максимум 2000 символов'),
+  answer: z.string().max(2000, 'Максимум 2000 символов').optional(),
+  options: z
+    .array(
+      z.object({
+        text: z.string().max(500, 'Максимум 500 символов'),
+        correct: z.boolean(),
+      }),
+    )
+    .optional(),
 });
 
 type CardForm = z.infer<typeof cardSchema>;
 
+const TYPE_LABELS: Record<CardType, string> = {
+  NORMAL: 'Обычная',
+  MULTIPLE_CHOICE: 'Варианты',
+  TEXT_INPUT: 'Ввод текста',
+};
+
+const DEFAULT_OPTIONS = [
+  { text: '', correct: false },
+  { text: '', correct: false },
+];
+
 export default function DeckDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { cards, addCard } = useCardsStore();
+  const deckId = id!;
+  const qc = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [cardType, setCardType] = useState<CardType>('text');
+  const [cardType, setCardType] = useState<CardType>('NORMAL');
+  const [formError, setFormError] = useState('');
 
-  const deckCards = cards.filter((c) => c.deckId === id);
+  const deckQuery = useQuery({ queryKey: ['deck', deckId], queryFn: () => decksApi.get(deckId) });
+  const cardsQuery = useQuery({ queryKey: ['cards', deckId], queryFn: () => cardsApi.list(deckId) });
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    control,
-    formState: { errors },
-  } = useForm<CardForm>({
+  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<CardForm>({
     resolver: zodResolver(cardSchema),
-    defaultValues: {
-      options: [{ text: '', isCorrect: false }],
-    },
+    defaultValues: { options: DEFAULT_OPTIONS },
   });
 
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: 'options',
+  const { fields, append, remove } = useFieldArray({ control, name: 'options' });
+
+  const closeModal = () => {
+    reset({ question: '', answer: '', options: DEFAULT_OPTIONS });
+    setCardType('NORMAL');
+    setFormError('');
+    setIsModalOpen(false);
+  };
+
+  const createCard = useMutation({
+    mutationFn: (body: CreateCardRequest) => cardsApi.create(deckId, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['cards', deckId] });
+      qc.invalidateQueries({ queryKey: ['deck', deckId] });
+      qc.invalidateQueries({ queryKey: ['decks'] });
+      closeModal();
+    },
+    onError: (err) => setFormError(errorMessage(err)),
   });
 
   const onSubmit = (data: CardForm) => {
-    // 1. Проверка для текста и ввода
-    if ((cardType === 'text' || cardType === 'input') && !data.answer) {
-      alert('Введите правильный ответ');
-      return;
-    }
-
-    // 2. Проверка для вариантов
-    let validOptions = data.options;
-    if (cardType === 'multiple_choice') {
-      // Оставляем только те варианты, где есть текст
-      validOptions = data.options?.filter(o => o.text.trim() !== '');
-      
-      if (!validOptions || validOptions.length < 2) {
-        alert('Добавьте хотя бы два варианта ответа');
+    setFormError('');
+    if (cardType === 'MULTIPLE_CHOICE') {
+      const options = (data.options ?? [])
+        .map((o) => ({ text: o.text.trim(), correct: o.correct }))
+        .filter((o) => o.text !== '');
+      if (options.length < 2 || options.length > 10) {
+        setFormError('Нужно от 2 до 10 вариантов ответа');
         return;
       }
-      if (!validOptions.some(o => o.isCorrect)) {
-        alert('Выберите хотя бы один правильный вариант');
+      if (!options.some((o) => o.correct)) {
+        setFormError('Отметьте хотя бы один верный вариант');
         return;
       }
+      createCard.mutate({ type: cardType, question: data.question, options });
+    } else {
+      const answer = data.answer?.trim();
+      if (!answer) {
+        setFormError('Введите правильный ответ');
+        return;
+      }
+      createCard.mutate({ type: cardType, question: data.question, answer });
     }
-
-    const newCard = {
-      id: Date.now().toString(),
-      deckId: id!,
-      type: cardType,
-      question: data.question,
-      answer: cardType !== 'multiple_choice' ? data.answer : undefined,
-      options: cardType === 'multiple_choice' 
-        ? validOptions?.map((o, i) => ({ id: `opt_${i}_${Date.now()}`, text: o.text, isCorrect: o.isCorrect })) 
-        : undefined,
-    };
-
-    addCard(newCard);
-    closeModal();
   };
 
-  const closeModal = () => {
-    reset();
-    setCardType('text');
-    setIsModalOpen(false);
-  };
+  if (deckQuery.isError) {
+    return (
+      <div className="text-center py-10">
+        <p className="text-red-500 mb-4">{errorMessage(deckQuery.error, 'Колода не найдена')}</p>
+        <Link to="/" className="text-blue-600 hover:underline">Вернуться к колодам</Link>
+      </div>
+    );
+  }
+
+  const cards = cardsQuery.data ?? [];
 
   return (
     <div>
@@ -97,29 +113,48 @@ export default function DeckDetailsPage() {
         <ArrowLeft size={16} /> Назад к колодам
       </Link>
 
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Карточки колоды</h1>
-        <div className="flex gap-2">
-          <Link to={`/decks/${id}/study`} className="bg-green-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-green-700">
-            Учить колоду
-          </Link>
+      <div className="flex justify-between items-start mb-6 gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">{deckQuery.data?.title ?? 'Колода'}</h1>
+          {deckQuery.data?.description && <p className="text-gray-500 mt-1">{deckQuery.data.description}</p>}
+        </div>
+        <div className="flex gap-2 shrink-0">
+          {cards.length > 0 && (
+            <Link to={`/decks/${deckId}/study`} className="bg-green-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-green-700">
+              Учить колоду
+            </Link>
+          )}
           <button onClick={() => setIsModalOpen(true)} className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-blue-700">
             <Plus size={18} /> Добавить
           </button>
         </div>
       </div>
 
-      {deckCards.length === 0 ? (
+      {cardsQuery.isLoading ? (
+        <p className="text-gray-500 text-center py-10">Загрузка...</p>
+      ) : cardsQuery.isError ? (
+        <p className="text-red-500 text-center py-10">{errorMessage(cardsQuery.error)}</p>
+      ) : cards.length === 0 ? (
         <p className="text-gray-500 text-center py-10">В этой колоде пока нет карточек.</p>
       ) : (
         <div className="space-y-3">
-          {deckCards.map((card) => (
+          {cards.map((card) => (
             <div key={card.id} className="p-4 bg-white rounded-lg shadow border border-gray-100">
               <span className="text-xs font-bold text-blue-500 uppercase tracking-wider mb-2 block">
-                {card.type === 'text' ? 'Текст' : card.type === 'multiple_choice' ? 'Варианты' : 'Ввод текста'}
+                {TYPE_LABELS[card.type]}
               </span>
-              <p className="font-medium text-gray-800">{card.question}</p>
-              {card.type !== 'multiple_choice' && <p className="text-gray-500 mt-1 text-sm">Ответ: {card.answer}</p>}
+              <p className="font-medium text-gray-800 whitespace-pre-wrap">{card.question}</p>
+              {card.type === 'MULTIPLE_CHOICE' ? (
+                <ul className="mt-2 space-y-1">
+                  {card.options.map((o) => (
+                    <li key={o.id} className={`text-sm flex items-center gap-1 ${o.correct ? 'text-green-700 font-medium' : 'text-gray-500'}`}>
+                      {o.correct ? <Check size={14} /> : <span className="w-[14px]" />} {o.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-gray-500 mt-1 text-sm whitespace-pre-wrap">Ответ: {card.answer}</p>
+              )}
             </div>
           ))}
         </div>
@@ -142,13 +177,15 @@ export default function DeckDetailsPage() {
                 onChange={(e) => setCardType(e.target.value as CardType)}
                 className="w-full border rounded-lg p-2 bg-gray-50"
               >
-                <option value="text">Обычная (Вопрос-Ответ)</option>
-                <option value="multiple_choice">С вариантами ответа</option>
-                <option value="input">С вводом текста</option>
+                <option value="NORMAL">Обычная (вопрос — ответ, самооценка)</option>
+                <option value="MULTIPLE_CHOICE">С вариантами ответа</option>
+                <option value="TEXT_INPUT">С вводом текста</option>
               </select>
             </div>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              {formError && <p className="text-red-500 text-sm">{formError}</p>}
+
               <div>
                 <label className="block text-sm font-medium mb-1">Вопрос *</label>
                 <textarea
@@ -159,7 +196,7 @@ export default function DeckDetailsPage() {
                 {errors.question && <p className="text-red-500 text-sm mt-1">{errors.question.message}</p>}
               </div>
 
-              {(cardType === 'text' || cardType === 'input') && (
+              {cardType !== 'MULTIPLE_CHOICE' && (
                 <div>
                   <label className="block text-sm font-medium mb-1">Правильный ответ *</label>
                   <textarea
@@ -167,17 +204,18 @@ export default function DeckDetailsPage() {
                     className="w-full border rounded-lg p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     rows={2}
                   />
+                  {errors.answer && <p className="text-red-500 text-sm mt-1">{errors.answer.message}</p>}
                 </div>
               )}
 
-              {cardType === 'multiple_choice' && (
+              {cardType === 'MULTIPLE_CHOICE' && (
                 <div className="space-y-3">
                   <label className="block text-sm font-medium">Варианты ответа (отметьте верные)</label>
                   {fields.map((field, index) => (
                     <div key={field.id} className="flex items-center gap-2">
                       <input
                         type="checkbox"
-                        {...register(`options.${index}.isCorrect`)}
+                        {...register(`options.${index}.correct`)}
                         className="w-5 h-5 text-green-600 rounded"
                       />
                       <input
@@ -190,13 +228,15 @@ export default function DeckDetailsPage() {
                       </button>
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => append({ text: '', isCorrect: false })}
-                    className="text-sm text-blue-600 flex items-center gap-1 hover:underline mt-2"
-                  >
-                    <Plus size={14} /> Добавить вариант
-                  </button>
+                  {fields.length < 10 && (
+                    <button
+                      type="button"
+                      onClick={() => append({ text: '', correct: false })}
+                      className="text-sm text-blue-600 flex items-center gap-1 hover:underline mt-2"
+                    >
+                      <Plus size={14} /> Добавить вариант
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -204,8 +244,8 @@ export default function DeckDetailsPage() {
                 <button type="button" onClick={closeModal} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">
                   Отмена
                 </button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                  Сохранить
+                <button type="submit" disabled={createCard.isPending} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                  {createCard.isPending ? 'Сохранение...' : 'Сохранить'}
                 </button>
               </div>
             </form>

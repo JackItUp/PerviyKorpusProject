@@ -1,23 +1,90 @@
+// Типы повторяют DTO бэкенда (backend/core, пакеты */dto).
+
+export type CardType = 'NORMAL' | 'MULTIPLE_CHOICE' | 'TEXT_INPUT';
+export type Rating = 'DONT_KNOW' | 'HARD' | 'KNOW' | 'EASY';
+export type AnswerResultType = 'CORRECT' | 'PARTIAL' | 'INCORRECT';
+
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  refreshToken: string;
+  refreshExpiresIn: number;
+}
+
 export interface Group {
-  id: string;
+  id: number;
   name: string;
+  deckCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Deck {
-  id: string;
-  name: string;
-  description: string;
-  cardsCount: number;
-  groupId?: string; // ID группы, к которой принадлежит колода
+  id: number;
+  title: string;
+  description: string | null;
+  groupId: number | null;
+  cardCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export type CardType = 'text' | 'multiple_choice' | 'input';
+export interface CardOption {
+  id: number;
+  text: string;
+  correct: boolean;
+}
 
 export interface Card {
-  id: string;
-  deckId: string;
+  id: number;
+  deckId: number;
+  type: CardType;
+  question: string;
+  answer: string | null;
+  options: CardOption[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCardRequest {
   type: CardType;
   question: string;
   answer?: string;
-  options?: { id: string; text: string; isCorrect: boolean }[];
+  options?: { text: string; correct: boolean }[];
+}
+
+export interface StudyCard {
+  id: number;
+  type: CardType;
+  question: string;
+  answer?: string;
+  options: { id: number; text: string }[];
+}
+
+export interface StudySession {
+  deckId: number;
+  deckTitle: string;
+  cards: StudyCard[];
+}
+
+export interface Review {
+  id: number;
+  cardId: number;
+  rating: Rating;
+  reviewedAt: string;
+}
+
+export interface AnswerResult {
+  result: AnswerResultType;
+  correctOptionIds?: number[];
+  correctAnswer?: string;
+  review: Review;
 }

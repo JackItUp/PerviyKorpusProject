@@ -9,7 +9,7 @@
 ├── backend/
 │   ├── core/              # Java-ядро (Spring Boot)
 │   └── analytics/         # Python-сервис аналитики — появится позже
-├── frontend/              # фронтенд — появится позже
+├── frontend/              # фронтенд (React + Vite + TypeScript)
 ├── docs/                  # документация проекта
 ├── .github/
 │   ├── workflows/         # CI: backend-core-ci.yml
@@ -30,6 +30,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
+Поднимутся три контейнера: PostgreSQL, ядро (Spring Boot) и фронтенд (nginx со сборкой React). Первая сборка занимает несколько минут.
+
+- **Приложение: http://localhost:3000** — в `.env.example` включены демо-данные, можно сразу войти как **`demo` / `demo-password`** или зарегистрироваться.
+
 В `.env` обязательно задайте `JWT_SECRET`: это ключ подписи токенов, не короче 32 символов. Без него `docker compose` не запустится. Для своего окружения сгенерируйте новый ключ, например `openssl rand -base64 48`. Остальные переменные имеют значения по умолчанию (пользователь и пароль БД `vrazumi`), они годятся только для локальной разработки.
 
 - API: http://localhost:8080/api
@@ -37,7 +41,37 @@ docker compose up --build
 - OpenAPI-спецификация: http://localhost:8080/v3/api-docs
 - Health: http://localhost:8080/actuator/health
 
+nginx фронтенда проксирует `/api` в контейнер ядра, поэтому фронтенд и API работают на одном адресе и CORS не нужен.
+
 Остановить: `docker compose down`. Начать с чистой базы: `docker compose down -v`.
+
+## Фронтенд
+
+Код лежит в `frontend/`. Стек: React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Zustand, axios, react-hook-form + zod.
+
+### Локальная разработка (hot reload)
+
+Нужен Node.js 20.19+ или 22.12+. Бэкенд должен работать на `localhost:8080` (через `docker compose up postgres core` или из IDE, см. ниже).
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Откройте http://localhost:5173. Dev-сервер Vite проксирует `/api` на `http://localhost:8080`; другой адрес задаётся переменной `VITE_API_PROXY_TARGET`. Если нужно ходить в API напрямую, без прокси, задайте `VITE_API_URL=http://localhost:8080/api` (origin фронтенда должен быть в `CORS_ALLOWED_ORIGINS`).
+
+### Устройство
+
+```
+frontend/src
+├── api/        # axios-клиент (Bearer-токен, автообновление по refresh-токену) и функции эндпоинтов
+├── store/      # authStore: токены и пользователь (localStorage)
+├── types/      # типы, повторяющие DTO бэкенда
+└── pages/      # вход, регистрация, колоды и группы, карточки колоды, режим изучения
+```
+
+Access-токен живёт 15 минут. При ответе `401` клиент один раз обновляет пару токенов через `/api/auth/refresh` (параллельные запросы ждут одно обновление, потому что refresh-токен одноразовый) и повторяет запрос. Если обновить не удалось, пользователь попадает на страницу входа.
 
 ## Бэкенд (core)
 
