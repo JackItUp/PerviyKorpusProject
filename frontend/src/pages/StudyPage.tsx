@@ -1,3 +1,4 @@
+import { percentage } from '../utils/studyProgress';
 import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,10 @@ export default function StudyPage() {
     queryKey: ['study', deckId],
     queryFn: () => studyApi.session(deckId),
     staleTime: Infinity,
+    gcTime: 0,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -73,7 +77,7 @@ export default function StudyPage() {
     onError: (err) => setError(errorMessage(err)),
   });
 
-  if (sessionQuery.isLoading) {
+  if (sessionQuery.isLoading || sessionQuery.isFetching) {
     return <p className="text-gray-500 text-center py-10">Загрузка...</p>;
   }
   if (sessionQuery.isError) {
@@ -101,7 +105,8 @@ export default function StudyPage() {
       <div className="text-center py-10 bg-white p-8 rounded-xl shadow-lg border border-gray-100 max-w-lg mx-auto mt-10">
         <h2 className="text-2xl font-bold mb-4">Колода пройдена!</h2>
         <p className="text-xl mb-6">
-          Правильных ответов: <span className="font-bold text-green-600">{score}</span> из {cards.length}
+          Прохождение: 100%<br />
+          Правильных ответов: <span className="font-bold text-green-600">{score}</span> из {cards.length} ({percentage(score, cards.length)}%)
         </p>
         <div className="flex gap-4 justify-center">
           <button
@@ -138,6 +143,11 @@ export default function StudyPage() {
         </span>
       </div>
 
+      <div className="mb-4 text-sm text-gray-600">
+        <p>Пройдено: {percentage(currentIndex + (result ? 1 : 0), cards.length)}% · Правильные ответы: {percentage(score, currentIndex + (result ? 1 : 0))}%</p>
+        <progress aria-label="Прохождение колоды" className="w-full" value={currentIndex + (result ? 1 : 0)} max={cards.length} />
+        <p className="text-xs">Для обычных карточек «Знаю» и «Легко» считаются правильными; для остальных — результат проверки.</p>
+      </div>
       <div className="bg-white p-8 rounded-xl shadow-lg border border-gray-100 min-h-[300px] flex flex-col justify-center">
         <h2 className="text-xl font-semibold mb-6 text-center whitespace-pre-wrap">{currentCard.question}</h2>
 
@@ -223,7 +233,7 @@ export default function StudyPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!result && inputValue.trim()) {
+                if (!busy && !result && inputValue.trim()) {
                   answerMutation.mutate({ cardId: currentCard.id, body: { text: inputValue } });
                 }
               }}

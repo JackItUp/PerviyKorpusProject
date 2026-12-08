@@ -9,4 +9,8 @@ public record DeckGroupResponse(
     @Schema(example = "Английский язык") String name,
     @Schema(description = "Количество колод в группе", example = "4") long deckCount,
     @Schema(example = "2026-10-20T09:30:00Z") Instant createdAt,
-    @Schema(example = "2026-10-20T09:30:00Z") Instant updatedAt) {}
+    @Schema(example = "2026-10-20T09:30:00Z") Instant updatedAt, Long parentId) {
+  public DeckGroupResponse(Long id, String name, long deckCount, Instant createdAt, Instant updatedAt) {
+    this(id, name, deckCount, createdAt, updatedAt, null);
+  }
+}

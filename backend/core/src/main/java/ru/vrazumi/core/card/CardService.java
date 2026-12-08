@@ -49,4 +49,21 @@ public class CardService {
   public List<Card> getCardsInOrder(Long deckId) {
     return cardRepository.findByDeckIdOrderByIdAsc(deckId);
   }
+  @Transactional
+  public CardResponse update(Long cardId, CreateCardRequest request, Long userId) {
+    Card card = getExisting(cardId, userId);
+    card.getOptions().clear();
+    cardRepository.flush();
+    card.setType(request.type());
+    card.setQuestion(request.question());
+    card.setAnswer(request.answer());
+    request.options().forEach(option -> card.addOption(option.text(), option.correct()));
+    return cardMapper.toResponse(cardRepository.saveAndFlush(card));
+  }
+
+  @Transactional
+  public void delete(Long cardId, Long userId) {
+    cardRepository.delete(getExisting(cardId, userId));
+  }
+
 }

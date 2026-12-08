@@ -12,4 +12,9 @@ public record DeckResponse(
         Long groupId,
     @Schema(description = "Количество карточек в колоде", example = "12") long cardCount,
     @Schema(example = "2026-10-01T09:30:00Z") Instant createdAt,
-    @Schema(example = "2026-10-01T09:30:00Z") Instant updatedAt) {}
+    @Schema(example = "2026-10-01T09:30:00Z") Instant updatedAt, java.util.List<String> tags) {
+  public DeckResponse(Long id, String title, String description, Long groupId, long cardCount,
+      Instant createdAt, Instant updatedAt) {
+    this(id, title, description, groupId, cardCount, createdAt, updatedAt, java.util.List.of());
+  }
+}

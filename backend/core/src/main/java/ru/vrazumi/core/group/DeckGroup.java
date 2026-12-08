@@ -35,4 +35,8 @@ public class DeckGroup extends AuditableEntity {
 
   @Column(name = "name", nullable = false, length = NAME_MAX_LENGTH)
   private String name;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "parent_id")
+  private DeckGroup parent;
+
 }

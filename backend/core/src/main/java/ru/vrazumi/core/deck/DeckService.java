@@ -26,6 +26,7 @@ public class DeckService {
   public DeckResponse create(CreateDeckRequest request, Long userId) {
     Deck deck = deckMapper.toEntity(request);
     deck.setOwner(userService.getReference(userId));
+    if (request.tags() != null) replaceTags(deck, request.tags());
     return deckMapper.toResponse(deckRepository.save(deck), 0);
   }
 
@@ -69,4 +70,37 @@ public class DeckService {
   private DeckResponse toResponse(DeckWithCardCount row) {
     return deckMapper.toResponse(row.deck(), row.cardCount());
   }
+  @Transactional
+  public DeckResponse update(Long deckId, CreateDeckRequest request, Long userId) {
+    Deck deck = getExisting(deckId, userId);
+    deck.setTitle(request.title());
+    deck.setDescription(request.description());
+    if (request.tags() != null) replaceTags(deck, request.tags());
+    deckRepository.flush();
+    return findById(deckId, userId);
+  }
+
+  @Transactional
+  public void delete(Long deckId, Long userId) {
+    deckRepository.delete(getExisting(deckId, userId));
+  }
+
+  @Transactional
+  public DeckResponse updateTags(Long deckId, List<String> tags, Long userId) {
+    Deck deck = getExisting(deckId, userId);
+    replaceTags(deck, tags);
+    deckRepository.flush();
+    return findById(deckId, userId);
+  }
+
+  private void replaceTags(Deck deck, List<String> tags) {
+    var unique = new java.util.LinkedHashMap<String, String>();
+    for (String tag : tags) {
+      String text = tag.strip();
+      unique.putIfAbsent(text.toLowerCase(java.util.Locale.ROOT), text);
+    }
+    deck.getTags().clear();
+    deck.getTags().addAll(unique.values());
+  }
+
 }

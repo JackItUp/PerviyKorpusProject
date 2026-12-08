@@ -30,7 +30,12 @@ public record CreateDeckRequest(
         @Size(
             max = Deck.DESCRIPTION_MAX_LENGTH,
             message = "Описание колоды должно быть не длиннее {max} символов")
-        String description) {
+        String description,
+    @Size(max = 20) java.util.List<@NotBlank @Size(max = 50) String> tags) {
+
+  public CreateDeckRequest(String title, String description) {
+    this(title, description, null);
+  }
 
   public CreateDeckRequest {
     title = Texts.trim(title);

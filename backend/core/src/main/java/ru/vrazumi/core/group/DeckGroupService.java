@@ -45,6 +45,7 @@ public class DeckGroupService {
     DeckGroup group = new DeckGroup();
     group.setOwner(userService.getReference(userId));
     group.setName(request.name());
+    if (request.parentId() != null) group.setParent(getExisting(request.parentId(), userId));
     return groupMapper.toResponse(saveUnique(group), 0);
   }
 

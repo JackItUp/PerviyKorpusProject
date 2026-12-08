@@ -26,19 +26,25 @@ export const decksApi = {
   get: (id: number | string) => api.get<Deck>(`/decks/${id}`).then((r) => r.data),
   create: (body: { title: string; description?: string }) =>
     api.post<Deck>('/decks', body).then((r) => r.data),
+  update: (id: number | string, body: { title: string; description?: string; tags?: string[] }) =>
+    api.put<Deck>(`/decks/${id}`, body).then((r) => r.data),
+  remove: (id: number | string) => api.delete(`/decks/${id}`),
+  tags: (id: number | string, tags: string[]) => api.put<Deck>(`/decks/${id}/tags`, { tags }).then((r) => r.data),
   moveToGroup: (id: number, groupId: number | null) =>
     api.put<Deck>(`/decks/${id}/group`, { groupId }).then((r) => r.data),
 };
 
 export const groupsApi = {
   list: () => api.get<Group[]>('/groups').then((r) => r.data),
-  create: (name: string) => api.post<Group>('/groups', { name }).then((r) => r.data),
+  create: (name: string, parentId: number | null = null) => api.post<Group>('/groups', { name, parentId }).then((r) => r.data),
   rename: (id: number, name: string) =>
     api.put<Group>(`/groups/${id}`, { name }).then((r) => r.data),
   remove: (id: number) => api.delete(`/groups/${id}`),
 };
 
 export const cardsApi = {
+  update: (cardId: number, body: CreateCardRequest) => api.put<Card>(`/cards/${cardId}`, body).then((r) => r.data),
+  remove: (cardId: number) => api.delete(`/cards/${cardId}`),
   list: (deckId: number | string) =>
     api.get<Card[]>(`/decks/${deckId}/cards`).then((r) => r.data),
   create: (deckId: number | string, body: CreateCardRequest) =>

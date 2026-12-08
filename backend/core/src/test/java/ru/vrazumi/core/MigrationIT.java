@@ -38,7 +38,8 @@ class MigrationIT extends AbstractIntegrationTest {
             "007-deck-owner-required",
             "008-review-user",
             "009-card-options",
-            "010-deck-group");
+            "010-deck-group",
+            "011-sprint-three");
   }
 
   @Test
@@ -48,7 +49,7 @@ class MigrationIT extends AbstractIntegrationTest {
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
             String.class);
 
-    assertThat(tables).contains("deck", "card", "review");
+    assertThat(tables).contains("deck", "card", "review", "deck_tag");
   }
 
   @Test

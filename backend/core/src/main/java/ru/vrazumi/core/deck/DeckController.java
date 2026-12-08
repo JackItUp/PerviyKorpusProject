@@ -80,4 +80,22 @@ public class DeckController {
       @PathVariable Long deckId, @RequestBody MoveDeckRequest request, @CurrentUserId Long userId) {
     return deckService.moveToGroup(deckId, request.groupId(), userId);
   }
+  @PutMapping("/{deckId}")
+  public DeckResponse update(@PathVariable Long deckId, @Valid @RequestBody CreateDeckRequest request,
+      @CurrentUserId Long userId) {
+    return deckService.update(deckId, request, userId);
+  }
+
+  @org.springframework.web.bind.annotation.DeleteMapping("/{deckId}")
+  @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable Long deckId, @CurrentUserId Long userId) {
+    deckService.delete(deckId, userId);
+  }
+
+  @PutMapping("/{deckId}/tags")
+  public DeckResponse updateTags(@PathVariable Long deckId,
+      @Valid @RequestBody ru.vrazumi.core.deck.dto.DeckTagsRequest request, @CurrentUserId Long userId) {
+    return deckService.updateTags(deckId, request.tags(), userId);
+  }
+
 }

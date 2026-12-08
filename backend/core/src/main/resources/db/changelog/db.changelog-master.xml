@@ -20,4 +20,5 @@
     <include file="changes/009-card-options.xml" relativeToChangelogFile="true"/>
     <include file="changes/010-deck-group.xml" relativeToChangelogFile="true"/>
 
+    <include file="changes/011-sprint-three.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, X, Trash2, Check } from 'lucide-react';
 import { cardsApi, decksApi } from '../api';
 import { errorMessage } from '../api/client';
-import type { CardType, CreateCardRequest } from '../types';
+import type { Card, CardType, CreateCardRequest } from '../types';
 
 const cardSchema = z.object({
   question: z.string().trim().min(1, 'Вопрос обязателен').max(2000, 'Максимум 2000 символов'),
@@ -39,6 +39,13 @@ export default function DeckDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const deckId = id!;
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deckEditing, setDeckEditing] = useState(false);
+  const [deckTitle, setDeckTitle] = useState('');
+  const [deckDescription, setDeckDescription] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [pageError, setPageError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [cardType, setCardType] = useState<CardType>('NORMAL');
   const [formError, setFormError] = useState('');
@@ -55,22 +62,43 @@ export default function DeckDetailsPage() {
 
   const closeModal = () => {
     reset({ question: '', answer: '', options: DEFAULT_OPTIONS });
+    setEditingId(null);
     setCardType('NORMAL');
     setFormError('');
     setIsModalOpen(false);
   };
 
   const createCard = useMutation({
-    mutationFn: (body: CreateCardRequest) => cardsApi.create(deckId, body),
+    mutationFn: (body: CreateCardRequest) => editingId === null ? cardsApi.create(deckId, body) : cardsApi.update(editingId, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cards', deckId] });
       qc.invalidateQueries({ queryKey: ['deck', deckId] });
       qc.invalidateQueries({ queryKey: ['decks'] });
+      qc.removeQueries({ queryKey: ['study', deckId] });
       closeModal();
     },
     onError: (err) => setFormError(errorMessage(err)),
   });
 
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['cards', deckId] });
+    qc.invalidateQueries({ queryKey: ['deck', deckId] });
+    qc.invalidateQueries({ queryKey: ['decks'] });
+    qc.invalidateQueries({ queryKey: ['groups'] });
+    qc.removeQueries({ queryKey: ['study', deckId] });
+  };
+  const deleteCard = useMutation({ mutationFn: cardsApi.remove, onSuccess: refresh,
+    onError: (err) => setPageError(errorMessage(err)) });
+  const deleteDeck = useMutation({ mutationFn: () => decksApi.remove(deckId), onSuccess: () => { refresh(); navigate('/'); },
+    onError: (err) => setPageError(errorMessage(err)) });
+  const updateDeck = useMutation({ mutationFn: () => decksApi.update(deckId, { title: deckTitle, description: deckDescription, tags: tagsText.split(',').map(t => t.trim()).filter(Boolean) }), onSuccess: () => { refresh(); setDeckEditing(false); },
+    onError: (err) => { refresh(); setPageError(errorMessage(err)); } });
+  const editCard = (card: Card) => {
+    setEditingId(card.id);
+    setCardType(card.type);
+    reset({ question: card.question, answer: card.answer ?? '', options: card.options.length ? card.options.map(o => ({ text: o.text, correct: o.correct })) : DEFAULT_OPTIONS });
+    setFormError(''); setIsModalOpen(true);
+  };
   const onSubmit = (data: CardForm) => {
     setFormError('');
     if (cardType === 'MULTIPLE_CHOICE') {
@@ -106,6 +134,7 @@ export default function DeckDetailsPage() {
   }
 
   const cards = cardsQuery.data ?? [];
+  const deck = deckQuery.data;
 
   return (
     <div>
@@ -130,6 +159,21 @@ export default function DeckDetailsPage() {
         </div>
       </div>
 
+      {pageError && <p role="alert" className="text-red-600 mb-4">{pageError}</p>}
+      {deck && <div className="mb-4 space-y-3">
+        <p className="text-sm text-gray-600">Теги: {deck.tags?.join(', ') || 'Нет тегов'}</p>
+        <div className="flex gap-4">
+          <button className="text-blue-600" onClick={() => { setDeckTitle(deck.title); setDeckDescription(deck.description ?? ''); setTagsText((deck.tags ?? []).join(', ')); setPageError(''); setDeckEditing(true); }}>Редактировать колоду и теги</button>
+          <button className="text-red-600" disabled={deleteDeck.isPending || updateDeck.isPending} onClick={() => { if (confirm('Удалить колоду, все карточки и историю их оценок?')) deleteDeck.mutate(); }}>Удалить колоду</button>
+        </div>
+        {deckEditing && <form className="space-y-2 bg-white p-4 rounded-lg border" onSubmit={e => { e.preventDefault(); setPageError(''); updateDeck.mutate(); }}>
+          <label className="block">Название<input required maxLength={100} value={deckTitle} onChange={e => setDeckTitle(e.target.value)} className="block w-full border rounded p-2" /></label>
+          <label className="block">Описание<textarea maxLength={1000} value={deckDescription} onChange={e => setDeckDescription(e.target.value)} className="block w-full border rounded p-2" /></label>
+          <label className="block">Теги через запятую (до 20, по 50 символов)<input value={tagsText} onChange={e => setTagsText(e.target.value)} className="block w-full border rounded p-2" /></label>
+          <button disabled={updateDeck.isPending || !deckTitle.trim() || tagsText.split(',').map(t=>t.trim()).filter(Boolean).some(t=>t.length>50) || tagsText.split(',').filter(t=>t.trim()).length>20} className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50">Сохранить</button>
+          <button type="button" disabled={updateDeck.isPending} onClick={() => setDeckEditing(false)} className="ml-3">Отмена</button>
+        </form>}
+      </div>}
       {cardsQuery.isLoading ? (
         <p className="text-gray-500 text-center py-10">Загрузка...</p>
       ) : cardsQuery.isError ? (
@@ -140,6 +184,10 @@ export default function DeckDetailsPage() {
         <div className="space-y-3">
           {cards.map((card) => (
             <div key={card.id} className="p-4 bg-white rounded-lg shadow border border-gray-100">
+              <div className="flex justify-end gap-3 text-sm">
+                <button className="text-blue-600" onClick={() => editCard(card)}>Редактировать</button>
+                <button className="text-red-600" disabled={deleteCard.isPending} onClick={() => { if (confirm('Удалить карточку и историю её оценок?')) deleteCard.mutate(card.id); }}>Удалить</button>
+              </div>
               <span className="text-xs font-bold text-blue-500 uppercase tracking-wider mb-2 block">
                 {TYPE_LABELS[card.type]}
               </span>
@@ -164,8 +212,8 @@ export default function DeckDetailsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-lg p-6 w-full max-w-lg my-8">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold">Новая карточка</h2>
-              <button onClick={closeModal} className="text-gray-400 hover:text-gray-600">
+              <h2 className="text-xl font-bold">{editingId === null ? 'Новая карточка' : 'Редактирование карточки'}</h2>
+              <button disabled={createCard.isPending} onClick={closeModal} className="text-gray-400 hover:text-gray-600">
                 <X size={20} />
               </button>
             </div>
@@ -241,7 +289,7 @@ export default function DeckDetailsPage() {
               )}
 
               <div className="flex gap-2 justify-end pt-4 border-t mt-4">
-                <button type="button" onClick={closeModal} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">
+                <button type="button" disabled={createCard.isPending} onClick={closeModal} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">
                   Отмена
                 </button>
                 <button type="submit" disabled={createCard.isPending} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">

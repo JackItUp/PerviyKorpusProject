@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, FolderPlus, Trash2 } from 'lucide-react';
 import { decksApi, groupsApi } from '../api';
 import { errorMessage } from '../api/client';
-import type { Deck } from '../types';
+import type { Deck, Group } from '../types';
 
 // Ограничения совпадают с бэкендом
 const deckSchema = z.object({
@@ -35,6 +35,8 @@ export default function DecksPage() {
   const [isDeckModalOpen, setIsDeckModalOpen] = useState(false);
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [error, setError] = useState('');
+  const [parentId, setParentId] = useState<number | null>(null);
+  const [tagFilter, setTagFilter] = useState('');
 
   const decksQuery = useQuery({ queryKey: ['decks'], queryFn: decksApi.list });
   const groupsQuery = useQuery({ queryKey: ['groups'], queryFn: groupsApi.list });
@@ -59,10 +61,11 @@ export default function DecksPage() {
   });
 
   const createGroup = useMutation({
-    mutationFn: (data: GroupForm) => groupsApi.create(data.name),
+    mutationFn: (data: GroupForm) => groupsApi.create(data.name, parentId),
     onSuccess: () => {
       invalidate();
       groupForm.reset();
+      setParentId(null);
       setIsGroupModalOpen(false);
     },
     onError: (err) => groupForm.setError('root', { message: errorMessage(err) }),
@@ -92,8 +95,12 @@ export default function DecksPage() {
     );
   }
 
-  const decks = decksQuery.data ?? [];
+  const decks = (decksQuery.data ?? []).filter(d => !tagFilter.trim() || (d.tags ?? []).some(t => t.toLocaleLowerCase().includes(tagFilter.trim().toLocaleLowerCase())));
   const groups = groupsQuery.data ?? [];
+  const groupPath = (g: Group): string => {
+    const parent = groups.find(p => p.id === g.parentId);
+    return parent ? `${groupPath(parent)} / ${g.name}` : g.name;
+  };
   const ungrouped = decks.filter((d) => d.groupId === null);
 
   const renderDeck = (deck: Deck) => (
@@ -102,6 +109,7 @@ export default function DecksPage() {
         <h3 className="font-semibold text-lg">{deck.title}</h3>
         {deck.description && <p className="text-gray-500 text-sm mb-2">{deck.description}</p>}
         <p className="text-blue-600 text-sm">{cardsLabel(deck.cardCount)}</p>
+        {!!deck.tags?.length && <p className="text-xs text-gray-600 mt-2">{deck.tags.join(' · ')}</p>}
       </Link>
 
       <div className="px-4 pb-4 mt-auto">
@@ -115,7 +123,7 @@ export default function DecksPage() {
         >
           <option value="">Без группы</option>
           {groups.map((g) => (
-            <option key={g.id} value={g.id}>{g.name}</option>
+            <option key={g.id} value={g.id}>{groupPath(g)}</option>
           ))}
         </select>
       </div>
@@ -142,6 +150,7 @@ export default function DecksPage() {
         </div>
       </div>
 
+      <input aria-label="Фильтр по тегу" placeholder="Фильтр по тегу" value={tagFilter} onChange={e => setTagFilter(e.target.value)} className="border rounded p-2 mb-4 w-full" />
       {error && (
         <p className="text-red-500 mb-4 flex justify-between">
           {error}
@@ -153,18 +162,18 @@ export default function DecksPage() {
         <p className="text-gray-500 text-center py-10">У вас пока ничего нет.</p>
       ) : (
         <div className="space-y-8">
-          {groups.map((group) => {
+          {[...groups].sort((a,b) => groupPath(a).localeCompare(groupPath(b))).map((group) => {
             const groupDecks = decks.filter((d) => d.groupId === group.id);
             return (
               <div key={group.id} className="bg-gray-100/50 p-4 rounded-xl border border-gray-200">
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
                     <span className="w-2 h-6 bg-blue-500 rounded-full inline-block"></span>
-                    {group.name}
+                    {groupPath(group)}
                   </h2>
                   <button
                     onClick={() => {
-                      if (confirm(`Удалить группу «${group.name}»? Колоды останутся без группы.`)) {
+                      if (confirm(`Удалить группу «${group.name}»? Колоды останутся без группы, дочерние группы станут корневыми.`)) {
                         deleteGroup.mutate(group.id);
                       }
                     }}
@@ -244,6 +253,12 @@ export default function DecksPage() {
                 <input {...groupForm.register('name')} placeholder="Например: Математика" className="w-full border rounded-lg p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none" />
                 {groupForm.formState.errors.name && <p className="text-red-500 text-sm mt-1">{groupForm.formState.errors.name.message}</p>}
               </div>
+              <label className="block text-sm">Родительская группа
+                <select value={parentId ?? ''} onChange={e => setParentId(e.target.value ? Number(e.target.value) : null)} className="w-full border rounded p-2 mt-1">
+                  <option value="">Корневая группа</option>
+                  {groups.map(g => <option key={g.id} value={g.id}>{groupPath(g)}</option>)}
+                </select>
+              </label>
               <div className="flex gap-2 justify-end">
                 <button type="button" onClick={() => setIsGroupModalOpen(false)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">Отмена</button>
                 <button type="submit" disabled={createGroup.isPending} className="px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 disabled:opacity-50">Создать</button>

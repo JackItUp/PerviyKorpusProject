@@ -8,5 +8,6 @@ import ru.vrazumi.core.group.dto.DeckGroupResponse;
 public interface DeckGroupMapper {
 
   @Mapping(target = "deckCount", source = "deckCount")
+  @Mapping(target = "parentId", source = "group.parent.id")
   DeckGroupResponse toResponse(DeckGroup group, long deckCount);
 }

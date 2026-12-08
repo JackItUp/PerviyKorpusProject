@@ -23,6 +23,7 @@ export interface Group {
   id: number;
   name: string;
   deckCount: number;
+  parentId: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +34,7 @@ export interface Deck {
   description: string | null;
   groupId: number | null;
   cardCount: number;
+  tags: string[];
   createdAt: string;
   updatedAt: string;
 }

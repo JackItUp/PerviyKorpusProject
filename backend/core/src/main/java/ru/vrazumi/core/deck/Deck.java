@@ -1,6 +1,11 @@
 package ru.vrazumi.core.deck;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.OrderColumn;
+import java.util.ArrayList;
+import java.util.List;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -44,4 +49,10 @@ public class Deck extends AuditableEntity {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "group_id")
   private DeckGroup group;
+  @ElementCollection
+  @CollectionTable(name = "deck_tag", joinColumns = @JoinColumn(name = "deck_id"))
+  @OrderColumn(name = "position")
+  @Column(name = "tag", nullable = false, length = 50)
+  private List<String> tags = new ArrayList<>();
+
 }

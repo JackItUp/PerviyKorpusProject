@@ -17,7 +17,9 @@ public record DeckGroupRequest(
         @Size(
             max = DeckGroup.NAME_MAX_LENGTH,
             message = "Название группы должно быть не длиннее {max} символов")
-        String name) {
+        String name, Long parentId) {
+
+  public DeckGroupRequest(String name) { this(name, null); }
 
   public DeckGroupRequest {
     name = Texts.trim(name);
