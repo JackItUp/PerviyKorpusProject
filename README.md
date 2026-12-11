@@ -295,3 +295,8 @@ Workflow `Backend Core CI` (`.github/workflows/backend-core-ci.yml`) запус�
 ## Спринт 3
 
 Описание новых функций, миграций, запуска и приёмочных сценариев: [docs/SPRINT_3.md](docs/SPRINT_3.md).
+
+## Ревью сервиса № 2
+
+[Результаты работ A–G, протокол QA и сценарий первой сессии](docs/review-2/README.md).
+Для сверки дат из корня проекта выполните `python docs/review-2/flow.py`.

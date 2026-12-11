@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="011-sprint-three" author="vrazumi">
+        <sql>
+            ALTER TABLE deck_group ADD COLUMN parent_id bigint REFERENCES deck_group(id) ON DELETE SET NULL;
+            CREATE INDEX idx_deck_group_parent ON deck_group(parent_id);
+            CREATE TABLE deck_tag (
+                deck_id bigint NOT NULL REFERENCES deck(id) ON DELETE CASCADE,
+                position integer NOT NULL,
+                tag varchar(50) NOT NULL,
+                PRIMARY KEY (deck_id, position)
+            );
+            ALTER TABLE card DROP CONSTRAINT fk_card_deck,
+                ADD CONSTRAINT fk_card_deck FOREIGN KEY (deck_id) REFERENCES deck(id) ON DELETE CASCADE;
+            ALTER TABLE review DROP CONSTRAINT fk_review_card,
+                ADD CONSTRAINT fk_review_card FOREIGN KEY (card_id) REFERENCES card(id) ON DELETE CASCADE;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

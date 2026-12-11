@@ -45,6 +45,8 @@ export default function StudyPage() {
   const [score, setScore] = useState(0);
   const [error, setError] = useState('');
 
+  const savedAnswers = currentIndex + (result ? 1 : 0);
+
   const resetCardState = () => {
     setIsFlipped(false);
     setSelectedOptions([]);
@@ -71,6 +73,7 @@ export default function StudyPage() {
     mutationFn: ({ cardId, body }: { cardId: number; body: { selectedOptionIds?: number[]; text?: string } }) =>
       studyApi.answer(cardId, body),
     onSuccess: (res) => {
+      setError('');
       setResult(res);
       if (res.result === 'CORRECT') setScore((s) => s + 1);
     },
@@ -105,8 +108,8 @@ export default function StudyPage() {
       <div className="text-center py-10 bg-white p-8 rounded-xl shadow-lg border border-gray-100 max-w-lg mx-auto mt-10">
         <h2 className="text-2xl font-bold mb-4">Колода пройдена!</h2>
         <p className="text-xl mb-6">
-          Прохождение: 100%<br />
-          Правильных ответов: <span className="font-bold text-green-600">{score}</span> из {cards.length} ({percentage(score, cards.length)}%)
+          Пройдено карточек: {cards.length} из {cards.length} (100%)<br />
+          Положительных ответов: <span className="font-bold text-green-600">{score}</span> из {cards.length} ({percentage(score, cards.length)}%)
         </p>
         <div className="flex gap-4 justify-center">
           <button
@@ -143,15 +146,16 @@ export default function StudyPage() {
         </span>
       </div>
 
-      <div className="mb-4 text-sm text-gray-600">
-        <p>Пройдено: {percentage(currentIndex + (result ? 1 : 0), cards.length)}% · Правильные ответы: {percentage(score, currentIndex + (result ? 1 : 0))}%</p>
-        <progress aria-label="Прохождение колоды" className="w-full" value={currentIndex + (result ? 1 : 0)} max={cards.length} />
+      <div className="mb-4 text-sm text-gray-600" aria-live="polite">
+        <p>Пройдено карточек: {savedAnswers} из {cards.length} ({percentage(savedAnswers, cards.length)}%)</p>
+        <p>Положительных ответов: {score} из {savedAnswers} ({percentage(score, savedAnswers)}%)</p>
+        <progress aria-label="Прохождение колоды" className="w-full" value={savedAnswers} max={cards.length} />
         <p className="text-xs">Для обычных карточек «Знаю» и «Легко» считаются правильными; для остальных — результат проверки.</p>
       </div>
       <div className="bg-white p-8 rounded-xl shadow-lg border border-gray-100 min-h-[300px] flex flex-col justify-center">
         <h2 className="text-xl font-semibold mb-6 text-center whitespace-pre-wrap">{currentCard.question}</h2>
 
-        {error && <p className="text-red-500 text-center mb-4">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-center mb-4">{error}</p>}
 
         {/* Обычная карточка: самооценка */}
         {currentCard.type === 'NORMAL' && (
@@ -198,7 +202,7 @@ export default function StudyPage() {
                   <input
                     type="checkbox"
                     checked={selected}
-                    disabled={!!result}
+                    disabled={busy || !!result}
                     onChange={(e) => {
                       if (e.target.checked) setSelectedOptions([...selectedOptions, option.id]);
                       else setSelectedOptions(selectedOptions.filter((oid) => oid !== option.id));
@@ -242,7 +246,7 @@ export default function StudyPage() {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                disabled={!!result}
+                disabled={busy || !!result}
                 autoFocus
                 placeholder="Введите ваш ответ..."
                 className="w-full border-2 border-gray-300 rounded-lg p-3 text-lg focus:border-blue-500 focus:outline-none"
